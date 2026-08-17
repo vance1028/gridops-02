@@ -13,7 +13,14 @@ type stateHook func(w *domain.WorkOrder, now time.Time)
 
 // stateHooks holds the bookkeeping for the states that have any.
 //
-
+// Only some states have a milestone worth recording, so this table is
+// deliberately partial: parts_collected, disposing and suspended are steps the
+// dispatch office does not report on and have no entry here. A lookup in a map
+// of functions always answers - with the zero value of the value type when the
+// key is absent, and the zero value of a func type is nil - so the answer has to
+// be looked at before it is called. Calling what a partial table handed back
+// without checking turns every state that simply has nothing to record into a
+// crash.
 var stateHooks = map[domain.WorkOrderState]stateHook{
 	domain.StateDispatched: func(w *domain.WorkOrder, now time.Time) {
 		w.LastMilestone = fmt.Sprintf("已派单给班组 %s", w.TeamID)
@@ -45,7 +52,11 @@ var stateHooks = map[domain.WorkOrderState]stateHook{
 // runStateHook records the milestone for the state the order now holds, if that
 // state has one.
 func runStateHook(w *domain.WorkOrder, now time.Time) {
-	stateHooks[w.State](w, now)
+	hook, ok := stateHooks[w.State]
+	if !ok || hook == nil {
+		return
+	}
+	hook(w, now)
 }
 
 // advance moves the work order to target and records the milestone for the state
